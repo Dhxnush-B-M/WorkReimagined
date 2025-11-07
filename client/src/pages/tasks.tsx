@@ -1,70 +1,85 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Filter, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TaskCard } from "@/components/task-card";
+import { CreateTaskDialog } from "@/components/create-task-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-
-//todo: remove mock functionality
-const mockAllTasks = [
-  {
-    id: "1",
-    title: "Review Q4 budget proposal",
-    priority: "urgent" as const,
-    completed: false,
-    assignee: { name: "You" },
-    dueDate: "Today",
-    aiSuggested: true,
-    aiReasoning: "High priority based on upcoming board meeting",
-  },
-  {
-    id: "2",
-    title: "Update project documentation",
-    priority: "medium" as const,
-    completed: false,
-    assignee: { name: "Sarah J" },
-    dueDate: "Tomorrow",
-  },
-  {
-    id: "3",
-    title: "Code review for authentication PR",
-    priority: "high" as const,
-    completed: false,
-    assignee: { name: "Mike C" },
-    dueDate: "Today",
-  },
-  {
-    id: "4",
-    title: "Weekly team sync preparation",
-    priority: "low" as const,
-    completed: false,
-    assignee: { name: "You" },
-    dueDate: "Friday",
-    aiSuggested: true,
-    aiReasoning: "Recurring task auto-scheduled",
-  },
-  {
-    id: "5",
-    title: "Client presentation slides",
-    priority: "high" as const,
-    completed: false,
-    assignee: { name: "Alex M" },
-    dueDate: "Next Week",
-  },
-];
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Task } from "@shared/schema";
 
 export default function Tasks() {
-  const [tasks, setTasks] = useState(mockAllTasks);
+  const { toast } = useToast();
+  const { user, isLoading: authLoading } = useAuth();
   const [activeTab, setActiveTab] = useState("all");
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
+
+  const { data: tasks = [], isLoading } = useQuery<Task[]>({
+    queryKey: ["/api/tasks"],
+    enabled: !!user,
+  });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: async ({ id, completed }: { id: string; completed: boolean }) => {
+      await apiRequest("PATCH", `/api/tasks/${id}`, { completed });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update task",
+        variant: "destructive",
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+    }
+  }, [user, authLoading, toast]);
 
   const handleToggleTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id ? { ...task, completed: !task.completed } : task
-      )
-    );
-    console.log("Task toggled:", id);
+    const task = tasks.find((t) => t.id === id);
+    if (task) {
+      updateTaskMutation.mutate({ id, completed: !task.completed });
+    }
   };
+
+  if (authLoading || isLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"></div>
+          <p className="mt-4 text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   const activeTasks = tasks.filter((t) => !t.completed);
   const completedTasks = tasks.filter((t) => t.completed);
@@ -84,7 +99,7 @@ export default function Tasks() {
             <Filter className="w-4 h-4 mr-2" />
             Filter
           </Button>
-          <Button data-testid="button-create-task">
+          <Button onClick={() => setCreateTaskOpen(true)} data-testid="button-create-task">
             <Plus className="w-4 h-4 mr-2" />
             New Task
           </Button>
@@ -121,33 +136,72 @@ export default function Tasks() {
         </TabsList>
 
         <TabsContent value="all" className="space-y-3 mt-6">
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              {...task}
-              onToggleComplete={handleToggleTask}
-            />
-          ))}
+          {tasks.length > 0 ? (
+            tasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                id={task.id}
+                title={task.title}
+                priority={task.priority}
+                completed={task.completed}
+                assignee={task.assignee ? { name: task.assignee } : undefined}
+                dueDate={task.dueDate || undefined}
+                aiSuggested={task.aiSuggested}
+                aiReasoning={task.aiReasoning || undefined}
+                onToggleComplete={handleToggleTask}
+              />
+            ))
+          ) : (
+            <div className="text-center py-12 text-muted-foreground">
+              No tasks yet. Create your first task!
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="active" className="space-y-3 mt-6">
-          {activeTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              {...task}
-              onToggleComplete={handleToggleTask}
-            />
-          ))}
+          {activeTasks.length > 0 ? (
+            activeTasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                id={task.id}
+                title={task.title}
+                priority={task.priority}
+                completed={task.completed}
+                assignee={task.assignee ? { name: task.assignee } : undefined}
+                dueDate={task.dueDate || undefined}
+                aiSuggested={task.aiSuggested}
+                aiReasoning={task.aiReasoning || undefined}
+                onToggleComplete={handleToggleTask}
+              />
+            ))
+          ) : (
+            <div className="text-center py-12 text-muted-foreground">
+              No active tasks
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="ai-suggested" className="space-y-3 mt-6">
-          {aiSuggestedTasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              {...task}
-              onToggleComplete={handleToggleTask}
-            />
-          ))}
+          {aiSuggestedTasks.length > 0 ? (
+            aiSuggestedTasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                id={task.id}
+                title={task.title}
+                priority={task.priority}
+                completed={task.completed}
+                assignee={task.assignee ? { name: task.assignee } : undefined}
+                dueDate={task.dueDate || undefined}
+                aiSuggested={task.aiSuggested}
+                aiReasoning={task.aiReasoning || undefined}
+                onToggleComplete={handleToggleTask}
+              />
+            ))
+          ) : (
+            <div className="text-center py-12 text-muted-foreground">
+              No AI-suggested tasks yet
+            </div>
+          )}
         </TabsContent>
 
         <TabsContent value="completed" className="space-y-3 mt-6">
@@ -155,7 +209,14 @@ export default function Tasks() {
             completedTasks.map((task) => (
               <TaskCard
                 key={task.id}
-                {...task}
+                id={task.id}
+                title={task.title}
+                priority={task.priority}
+                completed={task.completed}
+                assignee={task.assignee ? { name: task.assignee } : undefined}
+                dueDate={task.dueDate || undefined}
+                aiSuggested={task.aiSuggested}
+                aiReasoning={task.aiReasoning || undefined}
                 onToggleComplete={handleToggleTask}
               />
             ))
@@ -166,6 +227,11 @@ export default function Tasks() {
           )}
         </TabsContent>
       </Tabs>
+
+      <CreateTaskDialog
+        open={createTaskOpen}
+        onOpenChange={setCreateTaskOpen}
+      />
     </div>
   );
 }

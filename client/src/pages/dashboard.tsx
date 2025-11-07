@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Plus, Sparkles, TrendingUp, Clock, CheckCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -6,66 +7,13 @@ import { TaskCard } from "@/components/task-card";
 import { MeetingCard } from "@/components/meeting-card";
 import { Badge } from "@/components/ui/badge";
 import { AICopilotPanel } from "@/components/ai-copilot-panel";
+import { CreateTaskDialog } from "@/components/create-task-dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { isUnauthorizedError } from "@/lib/authUtils";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Task, Meeting } from "@shared/schema";
 import heroImage from "@assets/generated_images/Modern_workspace_hero_background_a7ce653a.png";
-
-//todo: remove mock functionality
-const mockTasks = [
-  {
-    id: "1",
-    title: "Review Q4 budget proposal and prepare feedback",
-    priority: "urgent" as const,
-    completed: false,
-    assignee: { name: "You" },
-    dueDate: "Today",
-    aiSuggested: true,
-    aiReasoning: "Deadline approaching, high business impact",
-  },
-  {
-    id: "2",
-    title: "Update sprint documentation",
-    priority: "medium" as const,
-    completed: false,
-    assignee: { name: "Sarah J" },
-    dueDate: "Tomorrow",
-    aiSuggested: true,
-    aiReasoning: "Blocking 3 team members",
-  },
-  {
-    id: "3",
-    title: "Code review for authentication PR",
-    priority: "high" as const,
-    completed: false,
-    assignee: { name: "Mike C" },
-    dueDate: "Today",
-  },
-];
-
-const mockMeetings = [
-  {
-    id: "1",
-    title: "Sprint Planning - Q1 2026",
-    date: "Today",
-    time: "2:00 PM",
-    attendees: [
-      { name: "Alex M" },
-      { name: "Jamie L" },
-      { name: "Pat R" },
-      { name: "Sam T" },
-    ],
-    actionItemsCount: 5,
-  },
-  {
-    id: "2",
-    title: "Product Roadmap Review",
-    date: "Yesterday",
-    time: "10:00 AM",
-    attendees: [
-      { name: "Jordan K" },
-      { name: "Casey B" },
-    ],
-    actionItemsCount: 3,
-  },
-];
 
 const stats = [
   { label: "Tasks Completed", value: "12", icon: CheckCircle, trend: "+3 today" },
@@ -74,17 +22,81 @@ const stats = [
 ];
 
 export default function Dashboard() {
-  const [tasks, setTasks] = useState(mockTasks);
+  const { toast } = useToast();
+  const { user, isLoading: authLoading } = useAuth();
   const [copilotOpen, setCopilotOpen] = useState(false);
+  const [createTaskOpen, setCreateTaskOpen] = useState(false);
+
+  const { data: tasks = [], isLoading: tasksLoading } = useQuery<Task[]>({
+    queryKey: ["/api/tasks"],
+    enabled: !!user,
+  });
+
+  const { data: meetings = [], isLoading: meetingsLoading } = useQuery<Meeting[]>({
+    queryKey: ["/api/meetings"],
+    enabled: !!user,
+  });
+
+  const updateTaskMutation = useMutation({
+    mutationFn: async ({ id, completed }: { id: string; completed: boolean }) => {
+      await apiRequest("PATCH", `/api/tasks/${id}`, { completed });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/tasks"] });
+    },
+    onError: (error: Error) => {
+      if (isUnauthorizedError(error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: "Failed to update task",
+        variant: "destructive",
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (!authLoading && !user) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+    }
+  }, [user, authLoading, toast]);
 
   const handleToggleTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((task) =>
-        task.id === id ? { ...task, completed: !task.completed } : task
-      )
-    );
-    console.log("Task toggled:", id);
+    const task = tasks.find((t) => t.id === id);
+    if (task) {
+      updateTaskMutation.mutate({ id, completed: !task.completed });
+    }
   };
+
+  if (authLoading || tasksLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-primary border-r-transparent"></div>
+          <p className="mt-4 text-muted-foreground">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  const incompleteTasks = tasks.filter((t) => !t.completed).slice(0, 5);
+  const userName = user?.firstName || "there";
 
   return (
     <div className="min-h-screen">
@@ -96,10 +108,10 @@ export default function Dashboard() {
       >
         <div className="absolute inset-0 flex flex-col justify-center px-8">
           <h1 className="text-3xl font-semibold text-white mb-2">
-            Good morning! 👋
+            Good morning, {userName}! 👋
           </h1>
           <p className="text-white/90">
-            You have 8 tasks for today. Let's make it productive.
+            You have {incompleteTasks.length} tasks for today. Let's make it productive.
           </p>
         </div>
       </div>
@@ -129,10 +141,12 @@ export default function Dashboard() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-semibold">Today's Tasks</h2>
-            <Badge variant="secondary" className="gap-1">
-              <Sparkles className="w-3 h-3" />
-              AI Prioritized
-            </Badge>
+            {incompleteTasks.some((t) => t.aiSuggested) && (
+              <Badge variant="secondary" className="gap-1">
+                <Sparkles className="w-3 h-3" />
+                AI Prioritized
+              </Badge>
+            )}
           </div>
           <div className="flex gap-2">
             <Button
@@ -143,44 +157,74 @@ export default function Dashboard() {
               <Sparkles className="w-4 h-4 mr-2" />
               Ask AI
             </Button>
-            <Button data-testid="button-create-task">
+            <Button onClick={() => setCreateTaskOpen(true)} data-testid="button-create-task">
               <Plus className="w-4 h-4 mr-2" />
               New Task
             </Button>
           </div>
         </div>
 
-        <div className="grid gap-3">
-          {tasks.map((task) => (
-            <TaskCard
-              key={task.id}
-              {...task}
-              onToggleComplete={handleToggleTask}
-            />
-          ))}
-        </div>
+        {incompleteTasks.length > 0 ? (
+          <div className="grid gap-3">
+            {incompleteTasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                id={task.id}
+                title={task.title}
+                priority={task.priority}
+                completed={task.completed}
+                assignee={task.assignee ? { name: task.assignee } : undefined}
+                dueDate={task.dueDate || undefined}
+                aiSuggested={task.aiSuggested}
+                aiReasoning={task.aiReasoning || undefined}
+                onToggleComplete={handleToggleTask}
+              />
+            ))}
+          </div>
+        ) : (
+          <Card className="p-12 text-center">
+            <CheckCircle className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-semibold mb-2">All caught up!</h3>
+            <p className="text-muted-foreground">
+              No tasks for today. Create a new task or let AI help you plan.
+            </p>
+          </Card>
+        )}
 
-        <div className="flex items-center justify-between mt-8">
-          <h2 className="text-xl font-semibold">Recent Meetings</h2>
-          <Button variant="ghost" size="sm" data-testid="button-view-all-meetings">
-            View All
-          </Button>
-        </div>
+        {!meetingsLoading && meetings.length > 0 && (
+          <>
+            <div className="flex items-center justify-between mt-8">
+              <h2 className="text-xl font-semibold">Recent Meetings</h2>
+              <Button variant="ghost" size="sm" data-testid="button-view-all-meetings">
+                View All
+              </Button>
+            </div>
 
-        <div className="grid gap-3">
-          {mockMeetings.map((meeting) => (
-            <MeetingCard
-              key={meeting.id}
-              {...meeting}
-              onViewSummary={(id) => console.log("View meeting summary:", id)}
-            />
-          ))}
-        </div>
+            <div className="grid gap-3">
+              {meetings.slice(0, 2).map((meeting) => (
+                <MeetingCard
+                  key={meeting.id}
+                  id={meeting.id}
+                  title={meeting.title}
+                  date={meeting.date}
+                  time={meeting.time}
+                  attendees={(meeting.attendees || []).map((name) => ({ name }))}
+                  actionItemsCount={parseInt(meeting.actionItemsCount || "0")}
+                  onViewSummary={(id) => console.log("View meeting summary:", id)}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
 
       <AICopilotPanel
         isOpen={copilotOpen}
         onClose={() => setCopilotOpen(false)}
+      />
+      <CreateTaskDialog
+        open={createTaskOpen}
+        onOpenChange={setCreateTaskOpen}
       />
     </div>
   );

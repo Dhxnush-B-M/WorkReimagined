@@ -10,6 +10,8 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { useAuth } from "@/hooks/useAuth";
 import Dashboard from "@/pages/dashboard";
 import Tasks from "@/pages/tasks";
+import Meetings from "@/pages/meetings";
+import Documents from "@/pages/documents";
 import Landing from "@/pages/landing";
 import NotFound from "@/pages/not-found";
 
@@ -32,6 +34,8 @@ function AuthenticatedRouter() {
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/tasks" component={Tasks} />
+              <Route path="/meetings" component={Meetings} />
+              <Route path="/documents" component={Documents} />
               <Route component={NotFound} />
             </Switch>
           </main>
