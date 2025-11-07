@@ -1,0 +1,59 @@
+Project Name: Work Reimagined — The AI-Powered Workforce
+Tagline: Automate the boring. Amplify the brilliant.
+
+⸻
+
+Product Vision
+
+Build a lovable, intuitive, AI-powered productivity platform that reimagines modern work by automating repetitive tasks and augmenting human creativity. The platform should use AI to reduce admin overhead, streamline workflows, and enhance high-value output across teams.
+
+⸻
+
+Core Value Proposition
+
+Today, employees waste hours on admin, documentation, meetings, and routine coordination. This product eliminates the “busy work” — letting people focus on meaningful, high-impact tasks.
+
+⸻
+
+Key Product Features to Build
+
+1. AI Task Intelligence
+	•	Smart AI task manager that prioritizes tasks automatically based on context, urgency, dependencies, and user behavior
+	•	Auto-planning: AI generates your daily or weekly plan
+	•	Auto-assign and delegate tasks to team members with reasoning
+
+2. AI Meeting Copilot
+	•	Summarize meetings in real time or from recordings
+	•	Extract and tag action items, decisions, risks, and owners
+	•	Auto-sync tasks with tools like Notion, Jira, Trello, Slack, or ClickUp
+	•	Provide follow-up reminders and progress tracking
+
+3. AI Developer & Knowledge Worker Superpowers
+	•	AI code assistant that generates code snippets, unit tests, documentation, and PR reviews
+	•	Convert messy notes, chats, or voice memos into structured knowledge, tasks, or workflows
+	•	Create “smart docs” that evolve with team knowledge—AI suggests updates as info changes
+
+⸻
+
+User Experience Requirements
+	•	UX must be simple, intuitive, and delightful — zero learning curve
+	•	Should feel like a “work companion” rather than a tool
+	•	AI should communicate clearly, friendly, and proactively (like a helpful copilot)
+	•	Support both solo users and team collaboration
+
+⸻
+
+Technical Guidance
+	•	Include AI components for NLP summarization, task inference, and smart recommendations
+	•	Architecture should be scalable for teams and enterprises
+	•	Support integrations (start with mock or limited, full later): Slack, MS Teams, Google Workspace, Notion, Jira, GitHub
+
+⸻
+
+Success Metrics
+
+A successful version should:
+	•	Reduce admin work time by 30–50%
+	•	Increase task completion and follow-through
+	•	Be used daily because it removes friction from work
+	•	Users must say: “This removes the work from work.”
